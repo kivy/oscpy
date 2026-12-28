@@ -94,7 +94,7 @@ def parse_blob(value, offset=0, **kwargs):
     size = INT.size
     length = INT.unpack_from(value, offset)[0]
     data = unpack_from('>%is' % length, value, offset + size)[0]
-    return data, padded(length)
+    return data, size + padded(length)
 
 
 def parse_midi(value, offset=0, **kwargs):
@@ -111,6 +111,10 @@ def parse_timeage(value, offset=0, **kwargs):
     """Return the 64bit OSC value as sec/nsec"""
     sec = unpack_from('>Q', value, offset)[0]
     return sec, 8
+
+
+def format_blob(value):
+    return INT.pack(len(value)) + bytes(value)
 
 
 def format_midi(value):
@@ -183,18 +187,12 @@ WRITERS = (
     (int, (b'i', b'i')),
     (bytes, (b's', b'%is')),
     (UNICODE, (b's', b'%is')),
-    (bytearray, (b'b', b'%ib')),
+    (bytearray, (b'b', b'%is')),
     (True, (b'T', b'')),
     (False, (b'F', b'')),
     (None, (b'N', b'')),
     (MidiTuple, (b'm', b'I')),
 )
-
-
-PADSIZES = {
-    bytes: 4,
-    bytearray: 8
-}
 
 
 def parse(hint, value, offset=0, encoding='', encoding_errors='strict'):
@@ -258,8 +256,10 @@ def format_message(address, values, encoding='', encoding_errors='strict'):
         assert cls_or_value, writer
 
         tag, v_fmt = writer
-        if b'%i' in v_fmt:
-            v_fmt = v_fmt % padded(len(value) + 1, PADSIZES[cls_or_value])
+        if cls_or_value is bytearray:
+            v_fmt = v_fmt % (INT.size + padded(len(value)))
+        elif b'%i' in v_fmt:
+            v_fmt = v_fmt % padded(len(value) + 1)
 
         tags.append(tag)
         fmt.append(v_fmt)
@@ -282,6 +282,7 @@ def format_message(address, values, encoding='', encoding_errors='strict'):
         *(
             (
                 encode_cache.get(v) + NULL if isinstance(v, UNICODE) and encoding
+                else format_blob(v) if isinstance(v, bytearray)
                 else (v + NULL) if t in (b's', b'b')
                 else format_midi(v) if isinstance(v, MidiTuple)
                 else v

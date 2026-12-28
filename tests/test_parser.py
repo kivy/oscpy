@@ -116,6 +116,19 @@ def test_parse_blob():
     assert result == data
 
 
+def test_format_blob():
+    for data in (b'', b'abc', b'abcd', bytes(bytearray(range(250, 256)))):
+        message, stats = format_message(b'/blob', [bytearray(data), 42])
+
+        assert len(message) % 4 == 0
+        assert stats.types['b'] == 1
+
+        address, tags, values, index = read_message(message)
+        assert tags == b'bi'
+        assert values == [data, 42]
+        assert index == len(message)
+
+
 def test_parse_midi():
     data = MidiTuple(0, 144, 72, 64)
     result = parse(b'm', struct.pack('>I', format_midi(data)))[0]
